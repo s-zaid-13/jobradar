@@ -1,0 +1,634 @@
+{
+  "name": "AI-Powered Job Fit Scoring & Alert Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -880,
+        -160
+      ],
+      "id": "b70560a4-b52a-4021-9d26-5c0b1a931187",
+      "name": "Daily Trigger - 8AM"
+    },
+    {
+      "parameters": {
+        "url": "https://jsearch.p.rapidapi.com/search-v2",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "AI/ML Engineer in Lahore"
+            },
+            {
+              "name": "num_pages",
+              "value": "1"
+            },
+            {
+              "name": "date_posted",
+              "value": "all"
+            },
+            {
+              "name": "country",
+              "value": "pk"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "jsearch.p.rapidapi.com"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -672,
+        -160
+      ],
+      "id": "3e50ef8c-1acf-44dc-b082-adb04612ecab",
+      "name": "Fetch Jobs - JSearch API",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "BWixZTlQw1uJsHuu",
+          "name": "Rapid API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst payload = Array.isArray(response) ? response[0] : response;\nconst jobs = payload.data?.jobs || [];\n\nif (jobs.length === 0) {\n  return [];\n}\n\nreturn jobs.map(job => ({\n  json: {\n    title: job.job_title || '',\n    company: job.employer_name || 'Unknown',\n    link: job.job_apply_link || job.job_google_link || '',\n    city: job.job_city || job.job_location || '',\n    country: job.job_country || '',\n    pubDate: job.job_posted_at_datetime_utc || '',\n  \n    description: (job.job_description || '').substring(0, 1500)\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        -160
+      ],
+      "id": "4eae2729-66d6-47e9-9271-045ac6c5f672",
+      "name": "Parse Job Listings"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1zyi1DJBbSwNSpqGv9PxpyNpHHPRa433nRyp-qsb-1PA",
+          "mode": "list",
+          "cachedResultName": "Job Postings Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zyi1DJBbSwNSpqGv9PxpyNpHHPRa433nRyp-qsb-1PA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Jobs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zyi1DJBbSwNSpqGv9PxpyNpHHPRa433nRyp-qsb-1PA/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -288,
+        -160
+      ],
+      "id": "96bd3321-cba1-419a-b11a-09e012dfc33e",
+      "name": "Read Existing Jobs",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "1rHX4nQeW7HZNPwh",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst existingRows = $('Read Existing Jobs').all();\nconst existingLinks = existingRows.map(row => row.json.Link).filter(Boolean);\n\n\nconst parsedJobs = $('Parse Job Listings').all();\n\nconst newJobs = parsedJobs.filter(job => !existingLinks.includes(job.json.link));\n\nreturn newJobs;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        -160
+      ],
+      "id": "36512321-1417-4655-8e7c-1f8f91f68dc1",
+      "name": "Filter New Jobs Only"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -64,
+        32
+      ],
+      "id": "c7f3e6c2-cb0f-4584-bcd6-23b8c5b84153",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "5RbMk9YBCIvn8MhL",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        96,
+        32
+      ],
+      "id": "d005c388-8818-4a4a-9848-8f7fe51a972d",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "tdMsQpq9uB0OfZ29",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Job Title: {{ $json.title }}\nCompany: {{ $json.company }}\nCity: {{ $json.city }}\nJob Description: {{ $json.description }}",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "You are a strict job-fit evaluator for a software engineer. Return ONLY valid JSON, no markdown fences, no extra commentary, no text outside the JSON object.\n\nOutput format exactly:\n{\"fit_score\": <integer 0-100>, \"reasoning\": \"<one short sentence>\", \"cover_letter_opener\": \"<2 sentences>\"}\n\nCandidate background:\nSamama Zaid — Python Engineer specializing in Machine Learning, LLM application development, and agentic AI systems. Currently AI Engineering Intern at Spiral Lab: built autonomous tool-calling agents (Groq), RAG pipelines from scratch (Qdrant, Hugging Face embeddings), real-time voice RAG assistant (Vapi, LangChain, Flask), and a custom MCP server deployed to Smithery. Previously Python Intern at Aglivo: built ML data pipelines, Django REST APIs with RBAC, PostgreSQL optimization, Redis/Celery async processing.\n\nKey skills: Python, SQL, LangChain, RAG, Agentic AI, Multi-Agent Systems (CrewAI), Tool/Function Calling, MCP, Vector DBs (Qdrant, Chroma), TensorFlow, Scikit-learn, Neural Networks, Django, REST APIs, PostgreSQL, Docker, n8n workflow automation, Selenium/BeautifulSoup scraping.\n\nCurrently BS Computer Science student at PUCIT (2023–Present). Target roles: AI/ML Engineer, LLM/Agentic AI Engineer, Python/AI Developer — entry to junior level (0-2 years professional experience).\n\nScore based on: relevance of required skills to candidate's LangChain/RAG/agentic AI/ML background, seniority match (candidate is entry-level/intern-tier, not senior), and whether the role emphasizes hands-on building vs pure strategy/architecture (candidate is a strong fit for hands-on execution roles)."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        48,
+        -160
+      ],
+      "id": "652962e5-3ce8-4814-adfb-6a44cb07dfe1",
+      "name": "Score Job Fit - AI Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"fit_score\": {\n      \"type\": \"integer\",\n      \"description\": \"Job fit score from 0 to 100\"\n    },\n    \"reasoning\": {\n      \"type\": \"string\",\n      \"description\": \"One short sentence explaining the score\"\n    },\n    \"cover_letter_opener\": {\n      \"type\": \"string\",\n      \"description\": \"Two sentence cover letter opening\"\n    }\n  },\n  \"required\": [\"fit_score\", \"reasoning\", \"cover_letter_opener\"]\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        48
+      ],
+      "id": "a6d4d8ea-b80f-4b44-9449-cdaa9740c432",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-20b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        272,
+        176
+      ],
+      "id": "79c8000d-00f8-47e3-8b8a-283d69450552",
+      "name": "Groq Chat Model1",
+      "credentials": {
+        "groqApi": {
+          "id": "tdMsQpq9uB0OfZ29",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const aiOutput = $json.output;\nconst originalJob = $('Filter New Jobs Only').item.json;\n\nreturn {\n  json: {\n    title: originalJob.title,\n    company: originalJob.company,\n    city: originalJob.city,\n    link: originalJob.link,\n    pubDate: originalJob.pubDate,\n    fit_score: aiOutput.fit_score,\n    reasoning: aiOutput.reasoning,\n    cover_letter_opener: aiOutput.cover_letter_opener\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        -160
+      ],
+      "id": "f6449574-10d9-4c43-b044-1a0b4ec62761",
+      "name": "Merge Score With Job Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "00f4f48c-78d5-4bb9-b6bf-604b469ceb92",
+              "leftValue": "={{ $json.fit_score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        -160
+      ],
+      "id": "4cea965d-df1a-4557-a9d2-fcbc1396ce6d",
+      "name": "Fit Score Threshold Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b02c76aa-7bf3-4488-a8d5-d95dedd376fb",
+              "leftValue": "={{ $json[\"Fit Score\"] }}",
+              "rightValue": 85,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        544,
+        64
+      ],
+      "id": "8da7b2ad-9bbf-45d6-836d-826ba9b7b6c1",
+      "name": "High Fit Alert Check"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "1163729046827973",
+        "recipientPhoneNumber": "+923035222371",
+        "textBody": "=🔥 High-fit job alert! Score: {{ $json[\"Fit Score\"] }}/100  \n{{ $json.Title }} at {{ $json.Company }} \n📍 {{ $json.City }}  \n\n{{ $json.Reasoning }}  \n\nApply: {{ $json[\" Link \"] }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        752,
+        48
+      ],
+      "id": "5579581e-4ba7-4cee-9135-b92de6269ccb",
+      "name": "Send message",
+      "webhookId": "fcdf90e0-1286-417d-b4a9-4be995ee07e2",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "zdhlZf0xRdgjAR4o",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1zyi1DJBbSwNSpqGv9PxpyNpHHPRa433nRyp-qsb-1PA",
+          "mode": "list",
+          "cachedResultName": "Job Postings Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zyi1DJBbSwNSpqGv9PxpyNpHHPRa433nRyp-qsb-1PA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Jobs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zyi1DJBbSwNSpqGv9PxpyNpHHPRa433nRyp-qsb-1PA/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "Title": "={{ $json.title }}",
+            "Company": "=\t{{ $json.company }}",
+            "City": "={{ $json.city }}",
+            " Link ": "={{ $json.link }}",
+            "Fit Score": "={{ $json.fit_score }}",
+            "Reasoning": "={{ $json.reasoning }}",
+            "Cover Letter Opener": "={{ $json.cover_letter_opener }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "City",
+              "displayName": "City",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": " Link ",
+              "displayName": " Link ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fit Score",
+              "displayName": "Fit Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reasoning",
+              "displayName": "Reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Cover Letter Opener",
+              "displayName": "Cover Letter Opener",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        736,
+        -176
+      ],
+      "id": "1e54e45a-1b8c-4640-be44-c6609e1d6531",
+      "name": "Append Job to Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "1rHX4nQeW7HZNPwh",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily Trigger - 8AM": {
+      "main": [
+        [
+          {
+            "node": "Fetch Jobs - JSearch API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Jobs - JSearch API": {
+      "main": [
+        [
+          {
+            "node": "Parse Job Listings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Job Listings": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Jobs": {
+      "main": [
+        [
+          {
+            "node": "Filter New Jobs Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Jobs Only": {
+      "main": [
+        [
+          {
+            "node": "Score Job Fit - AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score Job Fit - AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score Job Fit - AI Agent",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Score Job Fit - AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Job Fit - AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Merge Score With Job Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Score With Job Data": {
+      "main": [
+        [
+          {
+            "node": "Fit Score Threshold Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fit Score Threshold Check": {
+      "main": [
+        [
+          {
+            "node": "Append Job to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Fit Alert Check": {
+      "main": [
+        [
+          {
+            "node": "Send message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Job to Sheet": {
+      "main": [
+        [
+          {
+            "node": "High Fit Alert Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "abdc2b71-8205-4e79-afbd-420c5a0a09dc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fa2afacd3ffff294a8b3bf944b8736c8fcd92ac5e491e14ab21080a19173842d"
+  },
+  "nodeGroups": [],
+  "id": "DBtdZmiXg88AzU70",
+  "tags": []
+}
